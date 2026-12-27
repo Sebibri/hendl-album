@@ -1,0 +1,11 @@
+# Hendl-Album
+
+Web-App ohne Build-Schritt: `index.html`, `app.css`, `app.js`, `sw.js` (offline), `manifest.webmanifest` (Installation).
+
+Lokal starten: `python3 -m http.server 8793` in diesem Ordner, dann http://localhost:8793 öffnen.
+
+Einträge und Fotos liegen in IndexedDB im jeweiligen Browser. Bewertung: vier Noten von 0 bis 10, der Schnitt geteilt durch 2 ergibt die Haxerl (auf halbe gerundet).
+
+Nach Änderungen die Versionsnummer in `sw.js` erhöhen.
+
+Online: https://sebibri.github.io/hendl-album/
