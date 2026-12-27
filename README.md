@@ -6,6 +6,8 @@ Lokal starten: `python3 -m http.server 8793` in diesem Ordner, dann http://local
 
 Einträge und Fotos liegen in IndexedDB im jeweiligen Browser. Bewertung: vier Noten von 0 bis 10, der Schnitt geteilt durch 2 ergibt die Haxerl (auf halbe gerundet).
 
+Karte: Leaflet (von unpkg) mit Kartenbildern von OpenStreetMap. Die Lokalsuche fragt Nominatim nur auf Knopfdruck und schickt dabei Name und Ort des Lokals mit.
+
 Nach Änderungen die Versionsnummer in `sw.js` erhöhen.
 
 Online: https://sebibri.github.io/hendl-album/
