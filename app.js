@@ -50,7 +50,18 @@ function feed(){
  if(!l.length)return `<div class="none"><p>Nichts gefunden für „${esc(V.q)}“.</p><button class="btn" data-a="clear">Suche löschen</button></div>`;
  return `<ul class="feed">${l.map(e=>`<li><button class="item" data-a="open" data-v="${esc(e.id)}">${pic(e,72)}<span class="t"><strong>${esc(e.name)}</strong><span class="mut">${esc(e.place||when(e))}</span>${legs(avg(e))}</span></button></li>`).join('')}</ul>`;
 }
-const home=()=>`<header><h1>Hendl-Album</h1>${E.length?`<div class="tools"><input id="q" type="search" aria-label="Suchen" placeholder="Suchen" value="${esc(V.q)}"><div class="seg">${[['neu','Neueste'],['gut','Beste']].map(([k,l])=>`<button data-a="sort" data-v="${k}" aria-pressed="${V.sort===k}">${l}</button>`).join('')}</div></div>`:''}</header><div id="feed" style="display:contents">${feed()}</div>`;
+/* ---------- Erinnerung an die Sicherung ---------- */
+const DAY=864e5, day=t=>{const d=new Date(t);return d.getDate()+'. '+MON[d.getMonth()]+' '+d.getFullYear()};
+const saved=()=>+ls.get('hendl-backup')||0;
+const backedUp=()=>{ls.set('hendl-backup',Date.now());ls.set('hendl-later',null)};
+// Fällig nach fünf neuen Einträgen, oder nach 30 Tagen, wenn sich seither etwas geändert hat
+function due(){
+ if(FRAMED||!E.length||Date.now()<(+ls.get('hendl-later')||0))return null;
+ const t=saved(),neu=E.filter(e=>e.created>t).length,since=t||Math.min(...E.map(e=>e.created));
+ return neu>=5||(Date.now()-since>=30*DAY&&E.some(e=>Math.max(e.created,e.updated)>t))?{t,neu}:null;
+}
+const remind=()=>{const d=due();return d?`<section class="remind" aria-label="Erinnerung an die Sicherung"><h3>Zeit für eine Sicherung</h3><p>${d.neu?`${pl(d.neu,'neuer Eintrag ist','neue Einträge sind')} noch nicht gesichert.`:'Deine letzten Änderungen sind noch nicht gesichert.'}</p><div class="row"><button class="btn pri" data-a="backup">Album sichern</button><button class="btn" data-a="later">In einer Woche</button></div></section>`:''};
+const home=()=>`<header><h1>Hendl-Album</h1>${E.length?`<div class="tools"><input id="q" type="search" aria-label="Suchen" placeholder="Suchen" value="${esc(V.q)}"><div class="seg">${[['neu','Neueste'],['gut','Beste']].map(([k,l])=>`<button data-a="sort" data-v="${k}" aria-pressed="${V.sort===k}">${l}</button>`).join('')}</div></div>`:''}</header>${remind()}<div id="feed" style="display:contents">${feed()}</div>`;
 const key=e=>(e.name.trim()+'|'+e.place.trim()).toLowerCase();
 function groups(){const m=new Map();[...E].sort(byDate).forEach(e=>{const k=key(e);m.has(k)?m.get(k).push(e):m.set(k,[e])});return [...m.values()].sort((a,b)=>mean(b,avg)-mean(a,avg))}
 const places=()=>`<header><h1>Lokale</h1>${E.length?`<div class="seg">${[['liste','Liste'],['karte','Karte']].map(([k,l])=>`<button data-a="view" data-v="${k}" aria-pressed="${V.view===k}">${l}</button>`).join('')}</div>`:''}</header>`+(E.length&&V.view==='karte'?mapView():E.length?`<ul class="places">${groups().map(a=>`<li><button data-a="place" data-v="${esc((a[0].name+' '+a[0].place).trim())}">${pic(a.find(e=>e.photos.length)||a[0],32)}<span class="t"><strong>${esc(a[0].name)}</strong><span class="mut">${a[0].place?esc(a[0].place)+', ':''}${pl(a.length,'Besuch','Besuche')}</span></span>${legs(mean(a,avg),18)}</button></li>`).join('')}</ul>`:empty());
@@ -107,7 +118,7 @@ function stats(){
  <section style="--bl:88px"><h3>Salate pro Monat</h3><div class="bars">${ms.map(([n,c])=>bar(n,c/mx*100,c)).join('')}</div></section></div>`;
 }
 let installEv=null;
-const more=()=>`<header><h1>Mehr</h1></header><div class="more"><section><h3>Sicherung</h3><p>Dein Album liegt nur auf diesem Gerät. Sichere es ab und zu als Datei. Damit kannst du es auch auf ein anderes Gerät mitnehmen.</p>${FRAMED?'<p class="mut">Das Sichern als Datei geht erst in der installierten App, nicht auf dieser Testseite.</p>':''}<div class="row"><button class="btn pri" data-a="backup"${E.length&&!FRAMED?'':' disabled'}>Album sichern</button><span class="btn file">Sicherung einspielen<input id="f-import" type="file" accept=".json,application/json" aria-label="Sicherung einspielen"></span></div></section>
+const more=()=>`<header><h1>Mehr</h1></header><div class="more"><section><h3>Sicherung</h3><p>Dein Album liegt nur auf diesem Gerät. Sichere es ab und zu als Datei. Damit kannst du es auch auf ein anderes Gerät mitnehmen.</p>${FRAMED?'<p class="mut">Das Sichern als Datei geht erst in der installierten App, nicht auf dieser Testseite.</p>':`<p class="mut">${saved()?'Letzte Sicherung: '+day(saved()):'Noch nie gesichert'}</p>`}<div class="row"><button class="btn pri" data-a="backup"${E.length&&!FRAMED?'':' disabled'}>Album sichern</button><span class="btn file">Sicherung einspielen<input id="f-import" type="file" accept=".json,application/json" aria-label="Sicherung einspielen"></span></div></section>
  ${FRAMED||matchMedia('(display-mode: standalone)').matches||navigator.standalone?'':`<section><h3>Als App installieren</h3>${installEv?'<button class="btn" data-a="install">Jetzt installieren</button>':'<p>iPhone: in Safari auf Teilen tippen, dann „Zum Home-Bildschirm“.<br>Android und Computer: im Menü des Browsers „App installieren“ wählen.</p>'}</section>`}</div>`;
 function detail(){
  const e=cur();if(!e)return '';const r=avg(e);
@@ -195,11 +206,12 @@ const A={
   navigator.storage?.persist?.().catch(()=>{});
  },
  async install(){const ev=installEv;installEv=null;ev?.prompt();await ev?.userChoice;render()},
+ later(){ls.set('hendl-later',Date.now()+7*DAY);render()},
  async backup(){
   const out=[];for(const e of E)out.push({...e,photos:await Promise.all(e.photos.map(dataUrl))});
   const n=blank().date,file=new File([JSON.stringify({app:'hendl-album',version:2,entries:out})],`hendl-album-${n}.json`,{type:'application/json'});
-  if(matchMedia('(pointer:coarse)').matches&&navigator.canShare?.({files:[file]})){try{await navigator.share({files:[file]});return}catch(x){if(x.name==='AbortError')return}}
-  const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=file.name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000);toast('Sicherung erstellt');
+  if(matchMedia('(pointer:coarse)').matches&&navigator.canShare?.({files:[file]})){try{await navigator.share({files:[file]});backedUp();render();toast('Sicherung erstellt');return}catch(x){if(x.name==='AbortError')return}}
+  const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=file.name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000);backedUp();render();toast('Sicherung erstellt');
  }
 };
 const dataUrl=b=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=()=>no(r.error);r.readAsDataURL(b)});
@@ -216,6 +228,7 @@ async function restore(file){
  let l;try{const j=JSON.parse(await file.text());if(j.app!=='hendl-album'||!Array.isArray(j.entries))throw 0;l=j.entries.map(clean).filter(Boolean)}catch{return toast('Das ist keine Sicherung vom Hendl-Album.')}
  const m=new Map(E.map(e=>[e.id,e])),neu=l.filter(e=>!m.has(e.id)||m.get(e.id).updated<e.updated);
  try{await put(neu)}catch(x){return fail(x)}
+ if(!E.length&&neu.length)backedUp(); // frisch eingespielt heißt: die Datei gibt es schon
  neu.forEach(e=>m.set(e.id,e));E=[...m.values()];render();toast(neu.length?`${pl(neu.length,'Eintrag','Einträge')} eingespielt`:'Alles schon vorhanden');
 }
 function shrink(file){return new Promise((ok,no)=>{const u=URL.createObjectURL(file),i=new Image();i.onload=()=>{const k=Math.min(1,1400/Math.max(i.naturalWidth,i.naturalHeight)),c=document.createElement('canvas');c.width=Math.round(i.naturalWidth*k);c.height=Math.round(i.naturalHeight*k);const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(i,0,0,c.width,c.height);URL.revokeObjectURL(u);c.toBlob(b=>b?ok(b):no(),'image/jpeg',.82)};i.onerror=()=>{URL.revokeObjectURL(u);no()};i.src=u})}
