@@ -3,7 +3,7 @@
 const $=s=>document.querySelector(s), app=$('#app');
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const MON=['Jänner','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'];
-const CR=[['kr','Kruste'],['fl','Fleisch'],['sa','Salat'],['dr','Dressing']];
+const CR=[['kr','Kruste'],['fl','Fleisch'],['sa','Salat'],['dr','Dressing'],['ve','Fleisch-Salat-Verhältnis']];
 const FRAMED=window.self!==window.top; // eingebettete Testseite: keine Downloads, keine Installation
 
 /* ---------- Speicher (IndexedDB, Fotos als Blob) ---------- */
@@ -15,7 +15,7 @@ const ls={get(k){try{return JSON.parse(localStorage.getItem(k))}catch{return nul
 const uid=()=>crypto.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2);
 
 // Ältere Einträge hatten nur ein Foto
-const norm=({photo,...e})=>({...e,photos:e.photos||(photo?[photo]:[]),loc:e.loc||null});
+const norm=({photo,...e})=>({...e,photos:e.photos||(photo?[photo]:[]),loc:e.loc||null,ve:e.ve??null});
 const MAXP=6;
 let E=[]; // alle Einträge
 let V={screen:'home',id:null,form:false,open:false,q:'',sort:'neu',draft:null,view:'liste',year:0};
@@ -23,7 +23,10 @@ const urls=new Map(); // Blob -> Object-URL
 const url=b=>{if(!urls.has(b))urls.set(b,URL.createObjectURL(b));return urls.get(b)};
 
 /* ---------- Rechnen und Formatieren ---------- */
-const de=n=>n.toFixed(1).replace('.',','), avg=e=>(e.kr+e.fl+e.sa+e.dr)/4;
+const de=n=>n.toFixed(1).replace('.',','), has=(e,k)=>e[k]!=null;
+// Einträge von früher haben keine Verhältnis-Note, dort zählt der Schnitt der übrigen
+const avg=e=>{const l=CR.filter(([k])=>has(e,k));return l.reduce((s,[k])=>s+e[k],0)/l.length};
+const rated=(a,k)=>a.filter(e=>has(e,k)), used=a=>CR.filter(([k])=>a.some(e=>has(e,k)));
 const hax=r=>Math.max(.5,Math.round(r)/2); // 0 bis 10 wird zu 0,5 bis 5 Haxerl
 const mean=(a,f)=>a.reduce((s,e)=>s+f(e),0)/a.length;
 const when=e=>{const d=e.date.split('-');return +d[2]+'. '+MON[d[1]-1]+' '+d[0]};
@@ -38,7 +41,7 @@ const num=h=>String(h).replace('.',',');
 const legs=(r,s=20)=>{const h=hax(r);return `<span class="legs" role="img" aria-label="${num(h)} von 5 Haxerl">${[0,1,2,3,4].map(i=>leg(Math.max(0,Math.min(1,h-i)),s)).join('')}</span>`};
 const pic=(e,s=44)=>e.photos[0]?`<img src="${url(e.photos[0])}" alt="" loading="lazy">`:`<span class="nophoto">${leg(1,s)}</span>`;
 const bar=(l,w,t)=>`<div class="b"><span>${l}</span><i><u style="width:${w}%"></u></i><span>${t}</span></div>`;
-const crit=a=>`<div class="bars">${CR.map(([k,l])=>{const m=mean(a,e=>e[k]);return bar(l,m*10,de(m))}).join('')}</div>`;
+const crit=a=>`<div class="bars">${used(a).map(([k,l])=>{const m=mean(rated(a,k),e=>e[k]);return bar(l,m*10,de(m))}).join('')}</div>`;
 
 /* ---------- Ansichten ---------- */
 const cur=()=>E.find(e=>e.id===V.id)||null;
@@ -94,7 +97,7 @@ function year(){
  if(!e.length)return '<header><h1>Jahresrückblick</h1></header>'+empty();
  const m=new Map();e.forEach(x=>m.set(key(x),[...(m.get(key(x))||[]),x]));const G=[...m.values()].sort((a,b)=>b.length-a.length||mean(b,avg)-mean(a,avg)),st=G[0];
  const s=[...e].sort(byBest),top=s[0],low=s.at(-1),ph=e.flatMap(x=>x.photos).slice(0,6);
- const c=CR.map(([k,l])=>[l,mean(e,x=>x[k])]).sort((a,b)=>b[1]-a[1]);
+ const c=used(e).map(([k,l])=>[l,mean(rated(e,k),x=>x[k])]).sort((a,b)=>b[1]-a[1]);
  const mo=MON.map((n,j)=>[n,e.filter(x=>+x.date.slice(5,7)===j+1).length]),mx=Math.max(...mo.map(x=>x[1])),bm=mo.filter(x=>x[1]===mx);
  const card=(cl,h,b)=>`<section class="yc ${cl}"><h3>${h}</h3>${b}</section>`,op=x=>`<button class="btn" data-a="open" data-v="${esc(x.id)}">Ansehen</button>`;
  return `<header class="yh"><button class="btn" data-a="go" data-v="stats" aria-label="Zurück zur Statistik">${BACK}</button><h1>Dein Jahr ${y}</h1>${Y.length>1?`<div class="seg"><button data-a="year" data-v="${Y[i-1]||''}"${i?'':' disabled'} aria-label="Jahr davor">${BACK}</button><button data-a="year" data-v="${Y[i+1]||''}"${i<Y.length-1?'':' disabled'} aria-label="Jahr danach">${NEXT}</button></div>`:''}</header>
@@ -102,7 +105,7 @@ function year(){
  ${card('y2','Dein Salat des Jahres',`${pic(top,110)}<p class="lead"><strong>${esc(top.name)}</strong>${esc(top.dish)}</p>${legs(avg(top),34)}${op(top)}`)}
  ${card('y3',st.length>1?'Dein Stammlokal':'Immer woanders',st.length>1?`${pic(st.find(x=>x.photos.length)||st[0],110)}<p class="lead"><strong>${esc(st[0].name)}</strong>${st.length} Besuche, im Schnitt ${de(mean(st,avg)/2)} Haxerl</p>`:`<p class="huge">${G.length}</p><p class="lead">${G.length===1?'Lokal, und noch kein zweiter Besuch':'verschiedene Lokale, keines doppelt'}</p>`)}
  ${e.length>1?card('y4','Deine strengste Bewertung',`<p class="huge">${de(avg(low)/2)}</p><p class="lead"><strong>${esc(low.name)}</strong>${low.note?`„${esc(low.note.length>90?low.note.slice(0,88)+'…':low.note)}“`:esc(low.dish)}</p>${legs(avg(low),34)}${op(low)}`):''}
- ${card('y5',c[0][1]===c[3][1]?'Alles gleich gut':`Stärkste Note: ${c[0][0]}`,`<div class="bars">${c.map(([l,v])=>bar(l,v*10,de(v))).join('')}</div>`)}
+ ${card('y5',c[0][1]===c.at(-1)[1]?'Alles gleich gut':`Stärkste Note: ${c[0][0]}`,`<div class="bars">${c.map(([l,v])=>bar(l,v*10,de(v))).join('')}</div>`)}
  ${card('y6',bm.length===1?`${bm[0][0]} war dein Backhendl-Monat`:'Deine Monate',`<div class="bars mo">${mo.map(([n,v])=>bar(n,v/mx*100,v)).join('')}</div>`)}</div>`;
 }
 function stats(){
@@ -114,7 +117,7 @@ function stats(){
  return h+`<div class="figs"><div><b>${E.length}</b>${E.length===1?'Salat':'Salate'}</div><div><b>${G}</b>${G===1?'Lokal':'Lokale'}</div><div><b>${de(mean(E,avg)/2)}</b>Haxerl im Schnitt</div></div>
  <button class="best" data-a="open" data-v="${esc(best.id)}">${pic(best)}<span class="t"><span class="mut">Dein bester bisher</span><strong style="font-size:21px;line-height:1.15">${esc(best.name)}</strong><span class="mut" style="margin-bottom:6px">${esc(best.dish)}</span>${legs(avg(best),22)}</span></button>
  <div class="row"><button class="btn pri" data-a="year" data-v="">Jahresrückblick ${years().at(-1)} ansehen${NEXT}</button></div>
- <div class="cols"><section><h3>Deine Noten im Schnitt</h3>${crit(E)}</section><section><h3>Wer worin am besten war</h3><ul class="win">${CR.map(([k,l])=>{const w=[...E].sort((a,b)=>b[k]-a[k]||byDate(a,b))[0];return `<li><button data-a="open" data-v="${esc(w.id)}"><span>${l}</span><strong>${esc(w.name)}</strong><b>${de(w[k])}</b></button></li>`}).join('')}</ul></section>
+ <div class="cols"><section><h3>Deine Noten im Schnitt</h3>${crit(E)}</section><section><h3>Wer worin am besten war</h3><ul class="win">${used(E).map(([k,l])=>{const w=rated(E,k).sort((a,b)=>b[k]-a[k]||byDate(a,b))[0];return `<li><button data-a="open" data-v="${esc(w.id)}"><span>${l}</span><strong>${esc(w.name)}</strong><b>${de(w[k])}</b></button></li>`}).join('')}</ul></section>
  <section style="--bl:88px"><h3>Salate pro Monat</h3><div class="bars">${ms.map(([n,c])=>bar(n,c/mx*100,c)).join('')}</div></section></div>`;
 }
 let installEv=null;
@@ -125,8 +128,10 @@ function detail(){
  return `<div class="top"><button class="btn" data-a="back" aria-label="Zurück">${BACK}</button></div><div class="sheet"><div class="photo">${gallery(e)}</div><div class="info"><h2 tabindex="-1">${esc(e.name)}</h2><div class="sum">${legs(r,36)}<b>${num(hax(r))}</b></div><p class="dish">${esc(e.dish)}</p>${crit([e])}${e.note?`<p class="note">${esc(e.note)}</p>`:''}<p class="mut">${[esc(e.place),when(e)].filter(Boolean).join(', ')}</p><div class="row"><button class="btn" data-a="edit">Bearbeiten</button><button class="btn" data-a="again">Nochmal hier gegessen</button><button class="btn" data-a="del">Löschen</button></div></div></div>`;
 }
 const gallery=e=>e.photos.length<2?pic(e,120):`<div class="gal" tabindex="0" role="region" aria-label="${e.photos.length} Fotos">${e.photos.map((p,i)=>`<img src="${url(p)}" alt="Foto ${i+1}">`).join('')}</div><div class="galnav"><button data-a="gal" data-v="-1" aria-label="Voriges Foto">${BACK}</button><span id="galn">1 von ${e.photos.length}</span><button data-a="gal" data-v="1" aria-label="Nächstes Foto">${NEXT}</button></div>`;
-const open4=()=>CR.filter(([k])=>V.draft[k]==null).length;
-const total=()=>{const n=open4();if(n)return `<span class="legs" aria-hidden="true">${[0,1,2,3,4].map(()=>leg(0,32)).join('')}</span><b class="todo">${n===4?'Gib vier Noten':pl(n,'Note fehlt','Noten fehlen')}</b>`;const r=avg(V.draft);return `${legs(r,32)}<b>${num(hax(r))}</b>`};
+// Bei alten Einträgen darf die Verhältnis-Note leer bleiben
+const oldOne=()=>{const e=V.draft.id&&E.find(x=>x.id===V.draft.id);return !!e&&!has(e,'ve')};
+const missing=()=>CR.filter(([k])=>!has(V.draft,k)&&!(k==='ve'&&oldOne()));
+const total=()=>{const n=missing().length;if(n)return `<span class="legs" aria-hidden="true">${[0,1,2,3,4].map(()=>leg(0,32)).join('')}</span><b class="todo">${n===CR.length?'Gib fünf Noten':pl(n,'Note fehlt','Noten fehlen')}</b>`;const r=avg(V.draft);return `${legs(r,32)}<b>${num(hax(r))}</b>`};
 const photo=()=>{const p=V.draft.photos,inp=`<input id="f-photo" type="file" accept="image/*" multiple aria-label="Fotos hinzufügen">`;
  return p.length?`<div class="pics">${p.map((b,i)=>`<div class="pc"><img src="${url(b)}" alt="Foto ${i+1}"><button type="button" class="x" data-a="rmphoto" data-v="${i}" aria-label="Foto ${i+1} entfernen">${XX}</button>${i?`<button type="button" class="cv" data-a="cover" data-v="${i}">Als Titelbild</button>`:'<span class="cv on">Titelbild</span>'}</div>`).join('')}${p.length<MAXP?`<div class="pick more1"><label for="f-photo">${PLUS}Foto${inp}</label></div>`:''}</div>`:`<div class="pick"><label for="f-photo">${CAM}Fotos hinzufügen${inp}</label></div>`};
 const place1=()=>{const l=V.draft.loc;return `<b class="lb">Auf der Karte</b>${l?`<div class="onmap">${PIN}<span>${esc(l.label||'Standort gespeichert')}</span><button type="button" class="btn" data-a="locoff">Entfernen</button></div>`:`<div class="row"><button type="button" class="btn" data-a="locfind">Lokal suchen</button><button type="button" class="btn" data-a="lochere">Ich bin gerade dort</button></div><p class="mut" id="locmsg" role="status">Freiwillig. Beim Suchen gehen Name und Ort an OpenStreetMap.</p><ul class="hits" id="hits"></ul>`}`};
@@ -134,7 +139,7 @@ function form(){
  const d=V.draft,f=(id,l,t='text',ex='')=>`<div class="fld"><label for="f-${id}">${l}</label><input id="f-${id}" type="${t}" value="${esc(d[id])}" data-f="${id}" ${ex}></div>`;
  const names=[...new Set(E.map(e=>e.name))].map(n=>`<option value="${esc(n)}">`).join('');
  return `<div class="top"><h2 tabindex="-1">${d.id?'Eintrag bearbeiten':'Neuer Backhendlsalat'}</h2><button class="btn" data-a="cancel" aria-label="Schließen">${XX}</button></div><div class="fields"><div id="photo">${photo()}</div>${f('name','Restaurant','text','placeholder="Wo warst du?" list="names" autocomplete="off" maxlength="80"')}<datalist id="names">${names}</datalist><p class="err" id="err" role="alert" hidden>Bitte trag noch das Restaurant ein.</p>${f('dish','Welcher Salat?','text','maxlength="120"')}<div class="two">${f('place','Ort','text','maxlength="60"')}${f('date','Datum','date')}</div>
- <div class="cr" role="group" aria-label="Bewertung"><div class="sum" id="total" aria-live="polite">${total()}</div>${CR.map(([k,l])=>`<label for="r-${k}"><span>${l}</span><input id="r-${k}" type="range" min="0" max="10" step="0.5" value="${d[k]??0}" data-r="${k}"${d[k]==null?' class="unset" aria-valuetext="noch nicht bewertet"':''}><output id="o-${k}">${d[k]==null?'–':de(d[k])}</output></label>`).join('')}<p class="err" id="err2" role="alert" hidden>Bitte gib noch alle vier Noten.</p></div><div id="loc" class="loc">${place1()}</div>
+ <div class="cr" role="group" aria-label="Bewertung"><div class="sum" id="total" aria-live="polite">${total()}</div>${CR.map(([k,l])=>`<label for="r-${k}"><span>${l}</span><input id="r-${k}" type="range" min="0" max="10" step="0.5" value="${d[k]??0}" data-r="${k}"${d[k]==null?' class="unset" aria-valuetext="noch nicht bewertet"':''}><output id="o-${k}">${d[k]==null?'–':de(d[k])}</output></label>`).join('')}<p class="err" id="err2" role="alert" hidden>Bitte gib noch alle fünf Noten.</p>${oldOne()?'<p class="mut" style="font-size:15px">Das Fleisch-Salat-Verhältnis ist neu. Du kannst es hier nachtragen, musst aber nicht.</p>':''}</div><div id="loc" class="loc">${place1()}</div>
  <div class="fld"><label for="f-note">Notiz</label><textarea id="f-note" rows="3" data-f="note" maxlength="1000" placeholder="Was ist dir aufgefallen?">${esc(d.note)}</textarea></div></div><div class="foot"><button class="btn" data-a="cancel">Abbrechen</button><button class="btn pri" data-a="save">Speichern</button></div>`;
 }
 const NAV=[['home','Album','<path d="M4 11h16a8 8 0 0 1-16 0zM7 11c0-4 2-6 5-6s5 2 5 6"/>'],['places','Lokale','<path d="M12 21s7-6 7-11a7 7 0 0 0-14 0c0 5 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/>'],['new','Eintragen','<path d="M12 5v14M5 12h14"/>'],['stats','Statistik','<path d="M5 20v-7M12 20V5M19 20v-10"/>'],['more','Mehr','<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3.5"/>']];
@@ -156,7 +161,7 @@ function toast(m,back,blob){const t=$('#toast');clearTimeout(tt);undo=blob||null
 const fail=e=>{console.error(e);toast(e?.name==='QuotaExceededError'?'Der Speicher auf diesem Gerät ist voll. Es wurde nichts gespeichert.':'Speichern hat nicht geklappt. Bitte versuch es nochmal.')};
 
 /* ---------- Aktionen ---------- */
-const blank=o=>{const n=new Date(),p=v=>String(v).padStart(2,'0');return {id:'',name:'',place:'',dish:'Backhendlsalat',date:`${n.getFullYear()}-${p(n.getMonth()+1)}-${p(n.getDate())}`,kr:null,fl:null,sa:null,dr:null,photos:[],loc:null,note:'',...o}};
+const blank=o=>{const n=new Date(),p=v=>String(v).padStart(2,'0');return {id:'',name:'',place:'',dish:'Backhendlsalat',date:`${n.getFullYear()}-${p(n.getMonth()+1)}-${p(n.getDate())}`,kr:null,fl:null,sa:null,dr:null,ve:null,photos:[],loc:null,note:'',...o}};
 let hits=[];
 let dirty=false,busy=false,loading=0;
 const keepDraft=()=>{const {photos,...d}=V.draft;ls.set('hendl-draft',d)};
@@ -195,7 +200,7 @@ const A={
  async save(){
   if(busy)return;const d=V.draft;
   if(!d.name.trim()){$('#err').hidden=false;const n=$('#f-name');n.classList.add('bad');n.setAttribute('aria-invalid','true');n.focus();return}
-  if(open4()){$('#err2').hidden=false;const k=CR.find(([k])=>d[k]==null)[0];$('#r-'+k).focus();$('.cr').scrollIntoView({block:'center'});return}
+  if(missing().length){$('#err2').hidden=false;const k=missing()[0][0];$('#r-'+k).focus();$('.cr').scrollIntoView({block:'center'});return}
   if(loading){toast('Die Fotos werden noch vorbereitet. Gleich nochmal versuchen.');return}
   const neu=!d.id,e={...d,name:d.name.trim(),place:d.place.trim(),dish:d.dish.trim()||'Backhendlsalat',note:d.note.trim(),id:d.id||uid(),created:d.created||Date.now(),updated:Date.now()};
   // Der Standort gehört zum Lokal, also bei allen Besuchen dort mitziehen
@@ -219,7 +224,7 @@ function toBlob(u){const m=/^data:(image\/(?:jpeg|png|webp));base64,(.+)$/.exec(
 function clean(e){ // fremde oder ältere Daten in gültige Einträge verwandeln
  if(!e||typeof e.name!=='string'||!e.name.trim()||!/^\d{4}-(0[1-9]|1[0-2])-\d\d$/.test(e.date))return null;
  const s=(v,n)=>typeof v==='string'?v.slice(0,n):'',o={id:String(e.id||uid()),name:s(e.name,80).trim(),place:s(e.place,60),dish:s(e.dish,120)||'Backhendlsalat',note:s(e.note,1000),date:e.date,created:+e.created||Date.now(),updated:+e.updated||0,photos:[],loc:null};
- for(const [k] of CR){const v=+e[k];o[k]=Number.isFinite(v)?Math.max(0,Math.min(10,v)):7}
+ for(const [k] of CR){if(k==='ve'&&e[k]==null){o[k]=null;continue}const v=+e[k];o[k]=Number.isFinite(v)?Math.max(0,Math.min(10,v)):7}
  for(const p of Array.isArray(e.photos)?e.photos.slice(0,MAXP):[e.photo])try{const b=toBlob(p);if(b)o.photos.push(b)}catch{}
  const la=e.loc?.lat,lo=e.loc?.lon;if(Number.isFinite(la)&&Number.isFinite(lo)&&Math.abs(la)<=90&&Math.abs(lo)<=180)o.loc={lat:la,lon:lo,label:s(e.loc.label,200)};
  return o;
@@ -234,7 +239,7 @@ async function restore(file){
 function shrink(file){return new Promise((ok,no)=>{const u=URL.createObjectURL(file),i=new Image();i.onload=()=>{const k=Math.min(1,1400/Math.max(i.naturalWidth,i.naturalHeight)),c=document.createElement('canvas');c.width=Math.round(i.naturalWidth*k);c.height=Math.round(i.naturalHeight*k);const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(i,0,0,c.width,c.height);URL.revokeObjectURL(u);c.toBlob(b=>b?ok(b):no(),'image/jpeg',.82)};i.onerror=()=>{URL.revokeObjectURL(u);no()};i.src=u})}
 
 document.addEventListener('click',ev=>{const b=ev.target.closest('[data-a]');if(b&&!b.disabled)A[b.dataset.a](b.dataset.v)});
-const mark=t=>{const k=t.dataset.r;V.draft[k]=+t.value;dirty=true;t.classList.remove('unset');t.removeAttribute('aria-valuetext');$('#o-'+k).textContent=de(+t.value);$('#total').innerHTML=total();if(!open4())$('#err2').hidden=true;keepDraft()};
+const mark=t=>{const k=t.dataset.r;V.draft[k]=+t.value;dirty=true;t.classList.remove('unset');t.removeAttribute('aria-valuetext');$('#o-'+k).textContent=de(+t.value);$('#total').innerHTML=total();if(!missing().length)$('#err2').hidden=true;keepDraft()};
 // Auch ein Tipp auf die 0 zählt als bewusste Note
 document.addEventListener('click',ev=>{if(ev.target.matches?.('input.unset'))mark(ev.target)});
 document.addEventListener('scroll',ev=>{const g=ev.target;if(g.classList?.contains('gal'))$('#galn').textContent=`${Math.round(g.scrollLeft/g.clientWidth)+1} von ${g.children.length}`},true);
